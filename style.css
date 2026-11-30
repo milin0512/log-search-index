@@ -649,7 +649,9 @@ main {
 .msg-line__bubble::before {
   content: "";
   position: absolute;
-  left: -6px;
+  /* 三角の幅（8px）ぶん外に出し、本体と重ならないようにする。どちらも半透明の色のため、
+     重なると重なった部分だけ濃くなり、2つの図形に見えてしまう（2026-12-01） */
+  left: -8px;
   top: 12px;
   border-width: 6px 8px 6px 0;
   border-style: solid;
