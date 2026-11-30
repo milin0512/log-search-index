@@ -377,16 +377,19 @@ main {
   gap: 2px;
 }
 .msg-line {
-  padding: 8px 10px;
-  border-left: 3px solid transparent;
+  /* 左端の色の線は枠線ではなく内側の影で描く。iPhoneのSafariは左だけの枠線と角の丸めを
+     組み合わせると、右側の角にも線の色を細く描いてしまうため（2026-12-01） */
+  --line-accent: transparent;
+  padding: 8px 10px 8px 13px;
+  box-shadow: inset 3px 0 0 var(--line-accent);
   border-radius: 6px;
   scroll-margin-top: 60px;
 }
 .msg-line--info {
   margin-left: 1.4em;
-  padding: 8px 12px;
+  padding: 8px 12px 8px 15px;
   background: rgba(0, 0, 0, 0.035);
-  border-left-color: #d8d3c8;
+  --line-accent: #d8d3c8;
   color: var(--color-text-sub);
   font-size: 0.94rem;
 }
@@ -400,7 +403,7 @@ main {
 }
 .msg-line.is-hit {
   background: #fff7d6;
-  border-left-color: #f59e0b;
+  --line-accent: #f59e0b;
 }
 .msg-line.is-hit-current {
   background: #ffe9a8;
@@ -621,9 +624,9 @@ main {
 .role-select { width: auto; flex: none; font-size: 0.88rem; padding: 6px 8px; }
 
 /* 発言の表示の種類（CClogのプレビュー用HTMLにならう、2026-10-16） */
-.msg-line--kp { border-left-color: #3b6fa8; }
+.msg-line--kp { --line-accent: #3b6fa8; }
 .msg-line--kp > .msg-line__speaker { color: #3b6fa8; }
-.msg-line--pl { border-left-color: #a85a3b; }
+.msg-line--pl { --line-accent: #a85a3b; }
 .msg-line--pl > .msg-line__speaker { color: #a85a3b; }
 .msg-line--other { color: #999; }
 .msg-line--other .msg-line__speaker,
@@ -653,9 +656,9 @@ main {
   border-color: transparent rgba(0, 0, 0, 0.045) transparent transparent;
 }
 @media (prefers-color-scheme: dark) {
-  .msg-line--kp { border-left-color: #6ea3e0; }
+  .msg-line--kp { --line-accent: #6ea3e0; }
   .msg-line--kp > .msg-line__speaker { color: #6ea3e0; }
-  .msg-line--pl { border-left-color: #e0916e; }
+  .msg-line--pl { --line-accent: #e0916e; }
   .msg-line--pl > .msg-line__speaker { color: #e0916e; }
   .msg-line--other { color: #6b7078; }
   .msg-line--other .msg-line__speaker,
@@ -669,7 +672,7 @@ main {
   margin: 4px 0;
   padding: 6px 12px;
   border: 1px solid var(--color-border);
-  border-left-width: 1px;
+  box-shadow: none;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.03);
   color: #8a8f98;
