@@ -7,7 +7,7 @@
 <title>ログ検索インデックス</title>
 <link rel="icon" href="I.png" />
 <link rel="apple-touch-icon" href="I.png" />
-<link rel="stylesheet" href="style.css?v=14" />
+<link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body>
 
@@ -42,7 +42,7 @@
 
     <div class="sidebar__section">
       <h3 class="sidebar__section-title">ログの読み込み</h3>
-      <p class="sidebar__section-desc">ココフォリアの書き出しHTML（新形式・旧形式）、またはCClogのプレビュー用HTMLを読み込みます。取り込み済みと同じファイル名のログは、内容が変わっていれば自動で最新版に差し替えます。</p>
+      <p class="sidebar__section-desc">ココフォリアの書き出しHTML（新形式・旧形式）、CClogの一時保存ファイル、またはCClogのプレビュー用HTMLを読み込みます。取り込み済みと同じファイル名のログは、内容が変わっていれば自動で最新版に差し替えます。CClogの一時保存ファイルは、元の生ログと同じログとして扱います。</p>
       <div id="folder-picker-area">
         <label class="btn btn--primary btn--block" for="folder-input">フォルダを選ぶ</label>
         <input type="file" id="folder-input" webkitdirectory multiple hidden />
@@ -233,6 +233,15 @@
   <p id="simple-toast-text"></p>
 </div>
 
-<script src="app.js?v=12"></script>
+<!-- 発言をタップしたときの操作バー（CClogで開く。2026-12-01追加） -->
+<div class="msg-action-bar" id="msg-action-bar" hidden>
+  <p class="msg-action-bar__label" id="msg-action-bar-label"></p>
+  <div class="msg-action-bar__buttons">
+    <button type="button" class="btn btn--primary btn--small" id="btn-open-in-cclog">この発言をCClogで開く</button>
+    <button type="button" class="bottom-bar__icon-btn" id="btn-msg-action-close" aria-label="選択を解除">×</button>
+  </div>
+</div>
+
+<script src="app.js?v=13"></script>
 </body>
 </html>

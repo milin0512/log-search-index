@@ -412,6 +412,39 @@ main {
   background: #ffd54f;
   border-radius: 2px;
 }
+/* 発言をタップして選んだ状態（CClogで開く対象。2026-12-01追加） */
+.msg-line.is-selected {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* 発言の操作バー（画面下に固定） */
+.msg-action-bar {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 105;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  padding: 10px 12px;
+}
+.msg-action-bar[hidden] { display: none; }
+.msg-action-bar__label {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--color-text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.msg-action-bar__buttons { display: flex; align-items: center; gap: 8px; }
+.msg-action-bar__buttons .btn { flex: 1; }
+#btn-msg-action-close { font-size: 1.3rem; font-weight: 700; line-height: 1; }
 
 /* 差し替え識別モーダル */
 .assign-list {
@@ -539,6 +572,7 @@ main {
   .reorder-note { background: #3a2f10; color: #f2c879; }
   .session-row__hit-badge { color: #fff; }
   .toast { background: #1f2229; }
+  .msg-action-bar { background: #1f2229; }
 }
 
 /* PC・iPad横向き：サイドバーを常時表示する2カラムレイアウト */

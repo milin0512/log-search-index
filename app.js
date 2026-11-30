@@ -266,8 +266,64 @@ function parsePreviewHtml(doc) {
   return messages;
 }
 
+// CClogの一時保存ファイル（本文＋編集データのJSON）。JSONの発言データを正として読む
+// （2026-12-01追加。CClogで保存した瞬間の自動反映と同じ変換にそろえるため）。
+// CClog app.js buildHybridHtml / parseSavedHtml 参照。
+const CCLOG_STATE_SCRIPT_ID = "ccfolia-editor-state";
+
+// CClogの発言 { tab, channel, isSystem, speaker, color, text, ... } を本ツールの発言の形にする。
+// 一時保存ファイルの読み込みと、CClogからの自動反映（共有領域経由）の両方で使う。
+function messagesFromCclog(list) {
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  list.forEach((m) => {
+    if (!m || typeof m !== "object") return;
+    const text = toText(m.text)
+      .split("\n")
+      .map((line) => line.trim())
+      .join("\n")
+      .trim();
+    const isSystem = !!m.isSystem;
+    // ココフォリア新形式の読み込みと同じく、本文のないシステムメッセージは除く
+    if (isSystem && !text) return;
+    const channel = toText(m.channel);
+    const category = ["main", "info", "other"].includes(channel)
+      ? channel
+      : channel
+        ? "main"
+        : getTabCategory(toText(m.tab));
+    result.push({
+      speaker: isSystem ? "" : toText(m.speaker).trim(),
+      text,
+      color: isSystem ? normalizeColor(null) : normalizeColor(m.color),
+      category,
+    });
+  });
+  return result;
+}
+
+function parseCclogSavedHtml(doc) {
+  const scriptEl = doc.getElementById(CCLOG_STATE_SCRIPT_ID);
+  if (!scriptEl) return null;
+  let data;
+  try {
+    data = JSON.parse(scriptEl.textContent);
+  } catch (e) {
+    return null;
+  }
+  if (!data || typeof data !== "object" || !Array.isArray(data.messages)) return null;
+  return {
+    format: "cclog",
+    messages: messagesFromCclog(data.messages),
+    sourceFileName: typeof data.sourceFileName === "string" ? data.sourceFileName : null,
+    cclogSavedAt: typeof data.savedAt === "string" ? data.savedAt : null,
+  };
+}
+
 function parseLogHtml(htmlString) {
   const doc = new DOMParser().parseFromString(htmlString, "text/html");
+  const cclogSaved = parseCclogSavedHtml(doc);
+  if (cclogSaved) return cclogSaved;
   if (doc.querySelector(".ccpv-line, .ccpv-bubble-row")) {
     return { format: "preview", messages: parsePreviewHtml(doc) };
   }
@@ -581,9 +637,18 @@ const el = {
 
 function showBackupPromptToast() {
   el.backupPromptToast.hidden = false;
+  placeMsgActionBar();
 }
 function hideBackupPromptToast() {
   el.backupPromptToast.hidden = true;
+  placeMsgActionBar();
+}
+
+// 発言の操作バーとバックアップの案内はどちらも画面下に出るため、案内が出ている間はバーをその上に置く
+function placeMsgActionBar() {
+  const bar = document.getElementById("msg-action-bar");
+  if (!bar) return;
+  bar.style.bottom = el.backupPromptToast.hidden ? "" : `${el.backupPromptToast.offsetHeight + 24}px`;
 }
 
 let simpleToastTimer = null;
@@ -1201,6 +1266,7 @@ const SNIPPET_BEFORE = 20; // キーワードの前に残す文字数
 const SNIPPET_LENGTH = 90; // 抜粋全体のおおよその文字数
 
 async function showHitsView({ restoreScroll = false } = {}) {
+  clearMsgSelection();
   if (state.currentSessionId && state.view === "session") {
     flushScrollSave();
     await saveScrollPos(state.currentSessionId, window.scrollY);
@@ -1555,6 +1621,7 @@ function renderMessageTextWithHighlight(container, text, keyword) {
 // ・発言者なし（システムメッセージ等）・infoタブ: 従来どおり
 // 統合したキャラクターは代表の名前・色で表示する（2026-10-16、Mikoto確認）。
 function renderSessionMessageList(session) {
+  clearMsgSelection();
   const kw = state.filter.keyword.trim();
   const chars = state.filter.characters;
 
@@ -1710,6 +1777,7 @@ el.btnPrevSessionBottom.addEventListener("click", gotoPrevSession);
 el.btnNextSessionBottom.addEventListener("click", gotoNextSession);
 
 async function backToList() {
+  clearMsgSelection();
   if (state.currentSessionId && state.view === "session") {
     flushScrollSave();
     await saveScrollPos(state.currentSessionId, window.scrollY);
@@ -1855,6 +1923,16 @@ function sameMessages(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+// a（解析結果またはセッション）が b より新しい版か。CClogの一時保存は生ログ等より優先し、
+// 一時保存どうしは保存日時（ISO形式なので文字列比較でよい）で比べる。
+function isNewerLogFile(a, b) {
+  const aCclog = a.format === "cclog";
+  const bCclog = b.format === "cclog";
+  if (aCclog !== bCclog) return aCclog;
+  if (!aCclog) return false;
+  return toText(a.cclogSavedAt) > toText(b.cclogSavedAt);
+}
+
 // ログHTMLの取り込み（5.1・5.2章）。
 // 既存セッションと同じファイル名のものは、中身が変わっていれば自動で差し替え、
 // 変わっていなければ何もしない（2026-10-16、Mikoto確認）。
@@ -1868,26 +1946,21 @@ async function importLogFiles(allFiles, { fromFolder }) {
   }
 
   const existingByName = new Map(state.sessions.map((s) => [fileNameKey(s.fileName), s]));
-  const seenNames = new Set();
   const newItems = [];
   const failedNames = [];
   let replaced = 0;
   let unchanged = 0;
   let duplicated = 0;
+  let keptEdited = 0;
 
+  // 1. すべて読み込んで解析する。CClogの一時保存ファイルは、ファイル名ではなく中に記録された
+  //    元のファイル名（sourceFileName）で同じログとみなす（2026-12-01追加）。
+  const parsedList = [];
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     el.loadStatus.textContent = `読み込み中...（${i + 1}/${files.length}）`;
     // 件数が多いときも進捗表示が更新されるよう、描画の機会を作る
     if (i % 5 === 0) await new Promise((r) => setTimeout(r, 0));
-
-    const key = fileNameKey(file.name);
-    if (seenNames.has(key)) {
-      // サブフォルダに同名ファイルがある場合などは、最初の1件だけを使う
-      duplicated++;
-      continue;
-    }
-    seenNames.add(key);
 
     let parsed = null;
     try {
@@ -1899,37 +1972,64 @@ async function importLogFiles(allFiles, { fromFolder }) {
       failedNames.push(file.name);
       continue;
     }
+    const logicalName = (parsed.format === "cclog" && parsed.sourceFileName) || file.name;
+    parsedList.push({ parsed, logicalName, key: fileNameKey(logicalName) });
+  }
 
-    const extracted = extractTitleAndDate(file.name);
+  // 2. 同じログのファイルが複数あるとき（サブフォルダの同名ファイル、生ログとCClogの一時保存ファイル、
+  //    日時違いの一時保存ファイルなど）は1件だけを使う。一時保存ファイルを優先し、その中では保存日時が新しいもの。
+  const chosen = new Map();
+  parsedList.forEach((item) => {
+    const prev = chosen.get(item.key);
+    if (!prev) {
+      chosen.set(item.key, item);
+      return;
+    }
+    duplicated++;
+    if (isNewerLogFile(item.parsed, prev.parsed)) chosen.set(item.key, item);
+  });
+
+  // 3. 既存セッションとの照合
+  chosen.forEach(({ parsed, logicalName, key }) => {
+    const extracted = extractTitleAndDate(logicalName);
     const date = extracted.date || parsed.logDate || null;
+    const isCclog = parsed.format === "cclog";
     const draft = {
       title: extracted.title,
       date,
       dateAuto: !!date,
       format: parsed.format,
-      fileName: file.name,
+      fileName: logicalName,
+      sourceFileName: isCclog ? parsed.sourceFileName || null : null,
+      cclogSavedAt: isCclog ? parsed.cclogSavedAt || null : null,
       addedAt: new Date().toISOString(),
       messages: normalizeMessages(parsed.messages),
     };
 
     const existing = existingByName.get(key);
     if (existing) {
-      if (sameMessages(existing.messages, draft.messages)) {
+      if (existing.format === "cclog" && !isCclog) {
+        // CClogで編集済みのセッションは、元の生ログ等で上書きしない（編集が消えるのを防ぐ）
+        keptEdited++;
+      } else if (sameMessages(existing.messages, draft.messages)) {
+        unchanged++;
+      } else if (isCclog && existing.format === "cclog" && !isNewerLogFile(parsed, existing)) {
+        // すでに反映済みの編集より古い一時保存ファイル
         unchanged++;
       } else {
         // draft は id・order を持たないため、既存セッションのid・order（並び順）は変わらない
         Object.assign(existing, draft);
         replaced++;
       }
-      continue;
+      return;
     }
 
     newItems.push({
       tempId: uid(),
-      label: `${draft.title}${date ? `（${date}）` : ""} / ${file.name}`,
+      label: `${draft.title}${date ? `（${date}）` : ""} / ${logicalName}`,
       draft,
     });
-  }
+  });
 
   const parts = [];
   if (fromFolder || newItems.length === 0) {
@@ -1939,7 +2039,8 @@ async function importLogFiles(allFiles, { fromFolder }) {
   }
   if (replaced) parts.push(`最新版に差し替え ${replaced}件`);
   if (unchanged) parts.push(`変更なし ${unchanged}件`);
-  if (duplicated) parts.push(`同名ファイルのため無視 ${duplicated}件`);
+  if (keptEdited) parts.push(`CClogで編集済みのため差し替えなし ${keptEdited}件`);
+  if (duplicated) parts.push(`同じログの別ファイルのため無視 ${duplicated}件`);
   let status = parts.length ? parts.join("・") + "。" : "";
   if (failedNames.length) {
     status += `${failedNames.length}件はログとして認識できませんでした（${failedNames.join("、")}）。`;
@@ -2016,8 +2117,10 @@ function normalizeBackupSessions(list) {
       date: typeof s.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? s.date : null,
       dateAuto: !!s.dateAuto,
       order: typeof s.order === "number" ? s.order : 0,
-      format: s.format === "preview" ? "preview" : "cocofolia",
+      format: ["preview", "cclog"].includes(s.format) ? s.format : "cocofolia",
       fileName: toText(s.fileName),
+      sourceFileName: typeof s.sourceFileName === "string" ? s.sourceFileName : null,
+      cclogSavedAt: typeof s.cclogSavedAt === "string" ? s.cclogSavedAt : null,
       addedAt: typeof s.addedAt === "string" ? s.addedAt : new Date().toISOString(),
       messages: normalizeMessages(s.messages),
     }));
@@ -2397,6 +2500,236 @@ async function deleteSection(id) {
 // iPhone/iPadのSafariでは「フォルダを選ぶ」が通常のファイル選択になることを実機で確認したため
 // （2026-10-16、Mikoto確認）、iOS系ではボタンを出さず「ファイルを選ぶ」だけにする。
 // iPadOSはMacと同じUAを名乗るので、タッチ点数でも判定する。
+/* ============================================================
+ * CClogとの連携（2026-12-01追加、Mikoto要望）
+ * 編集機能は本ツールに持たせず、CClogに引き継ぐ（役割分担を保つ）。
+ * ・本ツール → CClog: 発言をタップして「この発言をCClogで開く」。開きたい位置を
+ *   ブラウザ内の共有領域（localStorage）に置いてCClogを新しいタブで開く。
+ *   両ツールは同じサイト（milin0512.github.io）にあるため、保存領域を共有できる。
+ *   本文の一部をURLに載せないのは、ログの中身をサーバーに送らないため。
+ * ・CClog → 本ツール: CClogで一時保存した瞬間に、編集後の発言データが共有のIndexedDB
+ *   （trpg-tools-bridge）に置かれる。本ツールは起動時・タブに戻ったとき・CClogからの
+ *   通知（BroadcastChannel）を受けたときにそれを読み、元のファイル名が同じセッションを
+ *   自動で差し替えて通知する。
+ * ========================================================== */
+
+const CCLOG_URL = /\.github\.io$/.test(location.hostname)
+  ? "https://milin0512.github.io/ccforiaediter_milin/"
+  : "../CClog/index.html"; // ローカルでの動作確認用（右腕AIのTRPGツール開発スペシャリストフォルダを配信した場合）
+const HANDOFF_KEY = "trpg-tools:open-in-cclog";
+const BRIDGE_DB_NAME = "trpg-tools-bridge";
+const BRIDGE_DB_VERSION = 1;
+const BRIDGE_STORE = "cclogSaves";
+const BRIDGE_CHANNEL = "trpg-tools-bridge";
+
+let selectedMsgIndex = null;
+
+el.msgActionBar = document.getElementById("msg-action-bar");
+el.msgActionBarLabel = document.getElementById("msg-action-bar-label");
+el.btnOpenInCclog = document.getElementById("btn-open-in-cclog");
+el.btnMsgActionClose = document.getElementById("btn-msg-action-close");
+
+function clearMsgSelection() {
+  selectedMsgIndex = null;
+  if (!el.msgActionBar) return;
+  el.msgActionBar.hidden = true;
+  el.sessionMessageList.querySelectorAll(".msg-line.is-selected").forEach((n) => n.classList.remove("is-selected"));
+}
+
+function selectMsg(idx) {
+  const session = state.sessions.find((s) => s.id === state.currentSessionId);
+  const m = session && session.messages[idx];
+  if (!m) return;
+  el.sessionMessageList.querySelectorAll(".msg-line.is-selected").forEach((n) => n.classList.remove("is-selected"));
+  const line = el.sessionMessageList.querySelector(`.msg-line[data-idx="${idx}"]`);
+  if (line) line.classList.add("is-selected");
+  selectedMsgIndex = idx;
+  const speaker = m.speaker ? canonicalName(m.speaker) : "（発言者なし）";
+  const text = m.text.replace(/\s+/g, " ").trim() || "（空白の発言）";
+  el.msgActionBarLabel.textContent = `${speaker}：${text}`;
+  el.msgActionBar.hidden = false;
+  placeMsgActionBar();
+}
+
+el.sessionMessageList.addEventListener("click", (e) => {
+  // 文字を選択（コピー）している最中のタップでは選ばない
+  const sel = window.getSelection ? window.getSelection() : null;
+  if (sel && !sel.isCollapsed && String(sel).trim()) return;
+  const line = e.target.closest(".msg-line");
+  if (!line) return;
+  const idx = Number(line.dataset.idx);
+  if (selectedMsgIndex === idx) clearMsgSelection();
+  else selectMsg(idx);
+});
+
+el.btnMsgActionClose.addEventListener("click", clearMsgSelection);
+
+el.btnOpenInCclog.addEventListener("click", () => {
+  const session = state.sessions.find((s) => s.id === state.currentSessionId);
+  const m = session && selectedMsgIndex !== null ? session.messages[selectedMsgIndex] : null;
+  if (!m) return;
+  const handoff = {
+    fileName: session.fileName,
+    format: session.format,
+    title: session.title,
+    msgIndex: selectedMsgIndex,
+    msgCount: session.messages.length,
+    speaker: m.speaker,
+    text: m.text.slice(0, 200),
+    at: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(HANDOFF_KEY, JSON.stringify(handoff));
+  } catch (err) {
+    showSimpleToast("ブラウザの保存領域に書き込めなかったため、CClogに位置を引き継げませんでした。");
+  }
+  window.open(`${CCLOG_URL}?from=index`, "_blank");
+  clearMsgSelection();
+});
+
+let bridgeDbPromise = null;
+function openBridgeDb() {
+  if (bridgeDbPromise) return bridgeDbPromise;
+  bridgeDbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(BRIDGE_DB_NAME, BRIDGE_DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(BRIDGE_STORE)) db.createObjectStore(BRIDGE_STORE, { keyPath: "key" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }).catch((err) => {
+    bridgeDbPromise = null;
+    throw err;
+  });
+  return bridgeDbPromise;
+}
+
+async function bridgeGetAll() {
+  const db = await openBridgeDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(BRIDGE_STORE, "readonly").objectStore(BRIDGE_STORE).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function bridgeDelete(keys) {
+  if (keys.length === 0) return;
+  const db = await openBridgeDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(BRIDGE_STORE, "readwrite");
+    keys.forEach((k) => tx.objectStore(BRIDGE_STORE).delete(k));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function sessionMatchesFileKey(s, key) {
+  return fileNameKey(s.fileName) === key || (!!s.sourceFileName && fileNameKey(s.sourceFileName) === key);
+}
+
+let indexReady = false; // 保存済みインデックスを読み終えるまでは反映しない（対応するセッションがないと誤判定して片付けてしまうため）
+let applyingCclogSaves = false;
+let applyCclogSavesAgain = false;
+
+// CClogで一時保存された編集を、元のファイル名が同じセッションへ反映する（全セクションが対象）
+async function applyCclogSaves() {
+  if (!indexReady) return;
+  if (applyingCclogSaves) {
+    applyCclogSavesAgain = true;
+    return;
+  }
+  applyingCclogSaves = true;
+  try {
+    let records = [];
+    try {
+      records = await bridgeGetAll();
+    } catch (e) {
+      return; // 共有領域が使えない環境では何もしない（ファイルの読み込み直しで反映できる）
+    }
+    if (records.length === 0) return;
+
+    const updated = [];
+    records.forEach((rec) => {
+      if (!rec || typeof rec.key !== "string" || !Array.isArray(rec.messages)) return;
+      const savedAt = toText(rec.savedAt);
+      const messages = normalizeMessages(messagesFromCclog(rec.messages));
+      if (messages.length === 0) return;
+      allSessions().forEach((s) => {
+        if (!sessionMatchesFileKey(s, rec.key)) return;
+        if (s.format === "cclog" && toText(s.cclogSavedAt) >= savedAt) return; // 反映済み、またはより新しい版がある
+        s.messages = messages;
+        s.format = "cclog";
+        s.sourceFileName = toText(rec.sourceFileName) || s.sourceFileName || null;
+        s.cclogSavedAt = savedAt;
+        if (!updated.includes(s)) updated.push(s);
+      });
+    });
+
+    if (updated.length > 0) {
+      try {
+        await dbPutAllSessions(updated);
+      } catch (e) {
+        showSimpleToast("CClogでの編集を保存中にエラーが発生しました。");
+        return;
+      }
+      refreshAfterSessionsUpdated(updated);
+      const names = updated.map((s) => `「${s.title || "（無題）"}」`).join("");
+      showSimpleToast(`CClogでの編集を反映しました：${names}`, 4000);
+    }
+    // 反映したもの・対応するセッションがないものは片付ける（あとからファイルを読み込めば反映される）
+    try {
+      await bridgeDelete(records.map((r) => r && r.key).filter((k) => typeof k === "string"));
+    } catch (e) {
+      // 次回また読まれるだけなので無視する
+    }
+  } finally {
+    applyingCclogSaves = false;
+    if (applyCclogSavesAgain) {
+      applyCclogSavesAgain = false;
+      applyCclogSaves();
+    }
+  }
+}
+
+// セッションの発言が入れ替わったあとの描き直し。閲覧中のセッションはスクロール位置を保つ。
+function refreshAfterSessionsUpdated(updated) {
+  const hasFilter = state.filter.keyword.trim() !== "" || state.filter.characters.size > 0;
+  if (hasFilter) {
+    state.hits = computeHits();
+    state.hitIndex = state.hits.length > 0 ? Math.min(Math.max(state.hitIndex, 0), state.hits.length - 1) : -1;
+  }
+  renderCharacterChecklist();
+  updateFilterSummary();
+  if (state.view === "session") {
+    const session = state.sessions.find((s) => s.id === state.currentSessionId);
+    if (session && updated.includes(session)) {
+      const y = window.scrollY;
+      renderSessionMessageList(session);
+      afterLayout(() => window.scrollTo(0, y));
+    }
+    updateHitNav();
+  } else if (state.view === "hits") {
+    if (state.hits.length > 0) renderHitList();
+    else backToList();
+  } else {
+    renderSessionList();
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") applyCclogSaves();
+});
+window.addEventListener("focus", () => applyCclogSaves());
+if (typeof BroadcastChannel === "function") {
+  try {
+    new BroadcastChannel(BRIDGE_CHANNEL).addEventListener("message", () => applyCclogSaves());
+  } catch (e) {
+    // 使えない環境ではタブに戻ったときの確認だけで反映する
+  }
+}
+
 function isIOSLike() {
   const ua = navigator.userAgent || "";
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -2437,6 +2770,8 @@ async function init() {
   renderCharacterChecklist();
   updateFilterSummary();
   updateFilterBadge();
+  indexReady = true;
+  await applyCclogSaves();
 }
 
 init();
