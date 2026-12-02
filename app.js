@@ -2661,6 +2661,156 @@ function sessionMatchesFileKey(s, key) {
   return fileNameKey(s.fileName) === key || (!!s.sourceFileName && fileNameKey(s.sourceFileName) === key);
 }
 
+// ファイル名のゆるい比較用：全角半角をそろえ、拡張子・末尾の[すべて]等のタグ・空白を除き、大文字小文字を無視する。
+// セッション名（extractTitleAndDateのタイトル）と同じ部分で比べることになる。
+function looseNameKey(name) {
+  const text = toText(name).normalize("NFKC");
+  if (!text) return "";
+  return extractTitleAndDate(text).title.replace(/\s+/g, "").toLowerCase();
+}
+
+function looseCclogCandidates(rec) {
+  const key = looseNameKey(rec.sourceFileName || rec.key);
+  if (!key) return [];
+  return allSessions().filter((s) => [s.fileName, s.sourceFileName].some((n) => n && looseNameKey(n) === key));
+}
+
+// 1件の編集をセッションへ入れる。反映済み・より新しい版がある場合は何もしない（falseを返す）。
+// sourceFileNameにCClogで開いたファイル名を覚えるので、次からは名前が同じものとして反映される。
+function applyCclogRecordToSession(rec, messages, s) {
+  const savedAt = toText(rec.savedAt);
+  if (s.format === "cclog" && toText(s.cclogSavedAt) >= savedAt) return false;
+  s.messages = messages;
+  s.format = "cclog";
+  s.sourceFileName = toText(rec.sourceFileName) || s.sourceFileName || null;
+  s.cclogSavedAt = savedAt;
+  return true;
+}
+
+function announceCclogApplied(updated) {
+  refreshAfterSessionsUpdated(updated);
+  const names = updated.map((s) => `「${s.title || "（無題）"}」`).join("");
+  // 書き出し済みのバックアップには編集が入らないため、取り込み時と同じくバックアップを案内する
+  // （2026-12-02、Mikoto要望）。案内と同じ位置に出る通知は重なるので、案内の文言に含める。
+  if (simpleToastTimer) clearTimeout(simpleToastTimer);
+  el.simpleToast.hidden = true;
+  showBackupPromptToast(`CClogでの編集を反映しました：${names}。`);
+}
+
+/* 反映先を選ぶ画面（2026-12-03追加）
+ * 名前で反映先が決まらなかった編集を1件ずつ出す。「あとで選ぶ」は、このツールを開き直したときにまた出す。 */
+const cclogChoiceQueue = [];
+const cclogChoiceKeys = new Set(); // 選ぶ画面に出した・出す予定・あとで選ぶにしたもの（ページを開いている間だけ）
+let cclogChoiceCurrent = null;
+
+el.cclogAssignOverlay = document.getElementById("cclog-assign-overlay");
+el.cclogAssignBackdrop = document.getElementById("cclog-assign-overlay-backdrop");
+el.cclogAssignDesc = document.getElementById("cclog-assign-desc");
+el.cclogAssignSelect = document.getElementById("cclog-assign-select");
+el.btnCclogAssignConfirm = document.getElementById("btn-cclog-assign-confirm");
+el.btnCclogAssignLater = document.getElementById("btn-cclog-assign-later");
+el.btnCclogAssignDiscard = document.getElementById("btn-cclog-assign-discard");
+
+function cclogChoiceId(rec) {
+  return `${rec.key}|${toText(rec.savedAt)}`;
+}
+
+function sessionOptionLabel(s) {
+  const sec = state.sections.find((x) => x.id === s.sectionId);
+  const secName = sec && state.sections.length > 1 ? `［${sec.name}］` : "";
+  return `${secName}${s.title || "（無題）"}${s.date ? ` (${s.date})` : ""}`;
+}
+
+function showNextCclogChoice() {
+  if (cclogChoiceCurrent || cclogChoiceQueue.length === 0) return;
+  const sessions = allSessions();
+  if (sessions.length === 0) return; // 反映先がないときは出さない（ログを取り込んだあとで出す）
+  cclogChoiceCurrent = cclogChoiceQueue.shift();
+  const rec = cclogChoiceCurrent;
+  const fileName = toText(rec.sourceFileName) || rec.key;
+  const candidates = looseCclogCandidates(rec);
+
+  el.cclogAssignDesc.textContent =
+    candidates.length > 1
+      ? `CClogで一時保存した「${fileName}」に名前が近いセッションが複数あります。どのセッションに反映しますか？`
+      : `CClogで一時保存した「${fileName}」と同じ名前のセッションが見つかりませんでした。どのセッションに反映しますか？`;
+
+  el.cclogAssignSelect.innerHTML = "";
+  const addOptions = (list, label) => {
+    if (list.length === 0) return;
+    const group = document.createElement("optgroup");
+    group.label = label;
+    list.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = sessionOptionLabel(s);
+      group.appendChild(opt);
+    });
+    el.cclogAssignSelect.appendChild(group);
+  };
+  addOptions(candidates, "名前が近いセッション");
+  addOptions(
+    sessions.filter((s) => !candidates.includes(s)),
+    candidates.length > 0 ? "そのほかのセッション" : "セッション"
+  );
+  el.cclogAssignOverlay.hidden = false;
+}
+
+function closeCclogChoice() {
+  el.cclogAssignOverlay.hidden = true;
+  cclogChoiceCurrent = null;
+}
+
+el.btnCclogAssignConfirm.addEventListener("click", async () => {
+  const rec = cclogChoiceCurrent;
+  if (!rec) return;
+  const s = allSessions().find((x) => x.id === el.cclogAssignSelect.value);
+  closeCclogChoice();
+  const messages = Array.isArray(rec.messages) ? normalizeMessages(messagesFromCclog(rec.messages)) : [];
+  if (s && messages.length > 0 && applyCclogRecordToSession(rec, messages, s)) {
+    try {
+      await dbPutAllSessions([s]);
+      announceCclogApplied([s]);
+    } catch (e) {
+      showSimpleToast("CClogでの編集を保存中にエラーが発生しました。");
+    }
+  } else if (s) {
+    showSimpleToast("選んだセッションには、この編集と同じか、より新しい編集がすでに反映されています。", 4000);
+  }
+  try {
+    await bridgeDelete([rec.key]);
+  } catch (e) {
+    // 次回また読まれるだけ
+  }
+  cclogChoiceKeys.delete(cclogChoiceId(rec));
+  showNextCclogChoice();
+  // 選んでいる間にCClogで保存されたものがあれば続けて確認する
+  applyCclogSaves();
+});
+
+// あとで選ぶ：共有領域に残し、このツールを開き直したときにまた聞く
+function postponeCclogChoice() {
+  if (!cclogChoiceCurrent) return;
+  closeCclogChoice();
+  showNextCclogChoice();
+}
+el.btnCclogAssignLater.addEventListener("click", postponeCclogChoice);
+el.cclogAssignBackdrop.addEventListener("click", postponeCclogChoice);
+
+el.btnCclogAssignDiscard.addEventListener("click", async () => {
+  const rec = cclogChoiceCurrent;
+  if (!rec) return;
+  closeCclogChoice();
+  try {
+    await bridgeDelete([rec.key]);
+  } catch (e) {
+    // 次回また読まれるだけ
+  }
+  cclogChoiceKeys.delete(cclogChoiceId(rec));
+  showSimpleToast("この編集は反映しませんでした。必要になったら、一時保存したファイルを「ファイルを選ぶ」で読み込めます。", 5000);
+  showNextCclogChoice();
+});
+
 let indexReady = false; // 保存済みインデックスを読み終えるまでは反映しない（対応するセッションがないと誤判定して片付けてしまうため）
 let applyingCclogSaves = false;
 let applyCclogSavesAgain = false;
@@ -2683,32 +2833,36 @@ async function applyCclogSaves() {
     if (records.length === 0) return;
 
     const updated = [];
-    // 元のファイル名が同じセッションが1つもなかった編集（ファイル名の食い違いに気づけるよう知らせる。2026-12-03）
-    const unmatchedNames = [];
+    const handledKeys = [];
     records.forEach((rec) => {
-      if (!rec || typeof rec.key !== "string" || !Array.isArray(rec.messages)) return;
-      const savedAt = toText(rec.savedAt);
-      const messages = normalizeMessages(messagesFromCclog(rec.messages));
-      if (messages.length === 0) return;
-      if (!allSessions().some((s) => sessionMatchesFileKey(s, rec.key))) {
-        unmatchedNames.push(toText(rec.sourceFileName) || rec.key);
+      if (!rec || typeof rec.key !== "string") return;
+      if (cclogChoiceKeys.has(cclogChoiceId(rec))) return; // 反映先を選んでもらう待ち（選ぶ画面に出した・あとで選ぶ）
+      const messages = Array.isArray(rec.messages) ? normalizeMessages(messagesFromCclog(rec.messages)) : [];
+      if (messages.length === 0) {
+        handledKeys.push(rec.key);
         return;
       }
-      allSessions().forEach((s) => {
-        if (!sessionMatchesFileKey(s, rec.key)) return;
-        if (s.format === "cclog" && toText(s.cclogSavedAt) >= savedAt) return; // 反映済み、またはより新しい版がある
-        s.messages = messages;
-        s.format = "cclog";
-        s.sourceFileName = toText(rec.sourceFileName) || s.sourceFileName || null;
-        s.cclogSavedAt = savedAt;
-        if (!updated.includes(s)) updated.push(s);
+      // 1. 元のファイル名が同じセッション
+      let targets = allSessions().filter((s) => sessionMatchesFileKey(s, rec.key));
+      // 2. 見つからなければ、拡張子・末尾の[すべて]等・空白・全角半角の違いを無視して比べ、1つだけ当てはまれば使う
+      //    （2026-12-03、Mikoto要望。CClogで開いたファイル名とインデックスに取り込んだファイル名が少し違うことがあるため）
+      if (targets.length === 0) {
+        const loose = looseCclogCandidates(rec);
+        if (loose.length === 1) {
+          targets = loose;
+        } else {
+          // 3. 見つからない・複数ある → 反映先を選んでもらう（選ぶまで共有領域に残しておく）
+          cclogChoiceKeys.add(cclogChoiceId(rec));
+          cclogChoiceQueue.push(rec);
+          return;
+        }
+      }
+      targets.forEach((s) => {
+        if (applyCclogRecordToSession(rec, messages, s) && !updated.includes(s)) updated.push(s);
       });
+      handledKeys.push(rec.key);
     });
 
-    const unmatchedNote =
-      unmatchedNames.length > 0
-        ? `CClogで一時保存した「${unmatchedNames.join("」「")}」は、同じファイル名のセッションが見つからなかったため反映されませんでした。一時保存したファイルを「ファイルを選ぶ」で読み込み、差し替え先を選んでください。`
-        : "";
     if (updated.length > 0) {
       try {
         await dbPutAllSessions(updated);
@@ -2716,22 +2870,15 @@ async function applyCclogSaves() {
         showSimpleToast("CClogでの編集を保存中にエラーが発生しました。");
         return;
       }
-      refreshAfterSessionsUpdated(updated);
-      const names = updated.map((s) => `「${s.title || "（無題）"}」`).join("");
-      // 書き出し済みのバックアップには編集が入らないため、取り込み時と同じくバックアップを案内する
-      // （2026-12-02、Mikoto要望）。案内と同じ位置に出る通知は重なるので、案内の文言に含める。
-      if (simpleToastTimer) clearTimeout(simpleToastTimer);
-      el.simpleToast.hidden = true;
-      showBackupPromptToast(`CClogでの編集を反映しました：${names}。${unmatchedNote}`);
-    } else if (unmatchedNote) {
-      showSimpleToast(unmatchedNote, 10000);
+      announceCclogApplied(updated);
     }
-    // 反映したもの・対応するセッションがないものは片付ける（あとからファイルを読み込めば反映される）
+    // 反映したものは片付ける（反映先を選んでもらうものは残す）
     try {
-      await bridgeDelete(records.map((r) => r && r.key).filter((k) => typeof k === "string"));
+      await bridgeDelete(handledKeys);
     } catch (e) {
       // 次回また読まれるだけなので無視する
     }
+    showNextCclogChoice();
   } finally {
     applyingCclogSaves = false;
     if (applyCclogSavesAgain) {
