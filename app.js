@@ -2518,7 +2518,7 @@ async function deleteSection(id) {
 
 const CCLOG_URL = /\.github\.io$/.test(location.hostname)
   ? "https://milin0512.github.io/ccforiaediter_milin/"
-  : "../CClog/index.html"; // ローカルでの動作確認用（右腕AIのTRPGツール開発スペシャリストフォルダを配信した場合）
+  : "../Texo.log/index.html"; // ローカルでの動作確認用（右腕AIのTRPGツール開発スペシャリストフォルダを配信した場合）
 const HANDOFF_KEY = "trpg-tools:open-in-cclog";
 const BRIDGE_DB_NAME = "trpg-tools-bridge";
 const BRIDGE_DB_VERSION = 1;
