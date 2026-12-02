@@ -7,7 +7,7 @@
 <title>ログ検索インデックス</title>
 <link rel="icon" href="I.png" />
 <link rel="apple-touch-icon" href="I.png" />
-<link rel="stylesheet" href="style.css?v=15" />
+<link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body>
 
@@ -51,6 +51,13 @@
       <label class="btn btn--primary btn--block" for="file-input">ファイルを選ぶ（複数可）</label>
       <input type="file" id="file-input" accept=".html,text/html" multiple hidden />
       <p class="load-status" id="load-status"></p>
+    </div>
+
+    <div class="sidebar__section">
+      <h3 class="sidebar__section-title">CClogで編集する</h3>
+      <button type="button" class="btn btn--secondary btn--block" id="btn-open-cclog">CClogを開く</button>
+      <p class="sidebar__section-desc">CClogを新しい画面で開きます。CClogで一時保存すると、元のファイル名が同じセッションに編集が自動で反映されます。特定の発言から開くときは、セッションの発言をタップして「この発言をCClogで開く」を使います。</p>
+      <p class="sidebar__section-desc sidebar__note" id="standalone-cclog-note" hidden>ホーム画面のアイコンから開いているため、CClogも<strong>このボタンか「この発言をCClogで開く」から開いてください</strong>。CClogをCClogのアイコンから開いて編集した内容は、自動では反映されません（iPhone・iPadでは、アイコンから開いたアプリごとに保存領域が分かれるため）。その場合は、CClogで一時保存したファイルを「ファイルを選ぶ」で読み込めば反映されます。</p>
     </div>
 
     <div class="sidebar__section" id="sidebar-reorder-section">
@@ -242,6 +249,6 @@
   </div>
 </div>
 
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

@@ -159,6 +159,15 @@ main {
   font-size: 0.85rem;
   color: var(--color-text-sub);
 }
+/* ホーム画面のアイコンから開いたときだけ出す注意書き（2026-12-03） */
+.sidebar__note {
+  padding: 8px 10px;
+  border-left: 3px solid var(--color-primary);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.sidebar__note[hidden] { display: none; }
 
 .field {
   display: block;

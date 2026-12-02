@@ -2590,6 +2590,26 @@ el.btnOpenInCclog.addEventListener("click", () => {
   clearMsgSelection();
 });
 
+// 発言を選ばずにCClogを開く（2026-12-03、Mikoto要望）。位置の引き継ぎはしないので ?from=index は付けない。
+// iPhone・iPadのホーム画面アプリでは、アイコンから開いたアプリごとに保存領域が分かれる。
+// インデックスから開いたCClogはインデックスと保存領域を共有するため、ここから開けば自動反映が届く（Mikoto実機確認）。
+el.btnOpenCclog = document.getElementById("btn-open-cclog");
+el.standaloneCclogNote = document.getElementById("standalone-cclog-note");
+el.btnOpenCclog.addEventListener("click", () => {
+  window.open(CCLOG_URL, "_blank");
+});
+
+// ホーム画面のアイコンから開いているか（iOSのnavigator.standalone、または表示モード）
+function isStandaloneApp() {
+  if (navigator.standalone === true) return true;
+  try {
+    return window.matchMedia("(display-mode: standalone)").matches;
+  } catch (e) {
+    return false;
+  }
+}
+el.standaloneCclogNote.hidden = !isStandaloneApp();
+
 let bridgeDbPromise = null;
 function openBridgeDb() {
   if (bridgeDbPromise) return bridgeDbPromise;
