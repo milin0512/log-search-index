@@ -608,6 +608,7 @@ const el = {
   btnBackupModeCancel: document.getElementById("btn-backup-mode-cancel"),
 
   backupPromptToast: document.getElementById("backup-prompt-toast"),
+  backupPromptText: document.getElementById("backup-prompt-text"),
   btnBackupPromptDismiss: document.getElementById("btn-backup-prompt-dismiss"),
   btnBackupPromptExport: document.getElementById("btn-backup-prompt-export"),
 
@@ -635,7 +636,9 @@ const el = {
  * トースト
  * ========================================================== */
 
-function showBackupPromptToast() {
+// lead: 案内の前置き（何が起きたか）。省略時はログ取り込み時の文言。
+function showBackupPromptToast(lead = "ログを取り込みました。") {
+  el.backupPromptText.textContent = `${lead}バックアップを書き出しますか？`;
   el.backupPromptToast.hidden = false;
   placeMsgActionBar();
 }
@@ -2676,7 +2679,11 @@ async function applyCclogSaves() {
       }
       refreshAfterSessionsUpdated(updated);
       const names = updated.map((s) => `「${s.title || "（無題）"}」`).join("");
-      showSimpleToast(`CClogでの編集を反映しました：${names}`, 4000);
+      // 書き出し済みのバックアップには編集が入らないため、取り込み時と同じくバックアップを案内する
+      // （2026-12-02、Mikoto要望）。案内と同じ位置に出る通知は重なるので、案内の文言に含める。
+      if (simpleToastTimer) clearTimeout(simpleToastTimer);
+      el.simpleToast.hidden = true;
+      showBackupPromptToast(`CClogでの編集を反映しました：${names}。`);
     }
     // 反映したもの・対応するセッションがないものは片付ける（あとからファイルを読み込めば反映される）
     try {
