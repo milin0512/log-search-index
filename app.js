@@ -2042,7 +2042,7 @@ async function importLogFiles(allFiles, { fromFolder }) {
   }
   if (replaced) parts.push(`最新版に差し替え ${replaced}件`);
   if (unchanged) parts.push(`変更なし ${unchanged}件`);
-  if (keptEdited) parts.push(`CClogで編集済みのため差し替えなし ${keptEdited}件`);
+  if (keptEdited) parts.push(`Logで編集済みのため差し替えなし ${keptEdited}件`);
   if (duplicated) parts.push(`同じログの別ファイルのため無視 ${duplicated}件`);
   let status = parts.length ? parts.join("・") + "。" : "";
   if (failedNames.length) {
@@ -2096,7 +2096,7 @@ function exportBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `ログ検索インデックス_backup_${formatTimestampForFilename(new Date())}.json`;
+  a.download = `Texo.idx_backup_${formatTimestampForFilename(new Date())}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -2584,7 +2584,7 @@ el.btnOpenInCclog.addEventListener("click", () => {
   try {
     localStorage.setItem(HANDOFF_KEY, JSON.stringify(handoff));
   } catch (err) {
-    showSimpleToast("ブラウザの保存領域に書き込めなかったため、CClogに位置を引き継げませんでした。");
+    showSimpleToast("ブラウザの保存領域に書き込めなかったため、Logに位置を引き継げませんでした。");
   }
   window.open(`${CCLOG_URL}?from=index`, "_blank");
   clearMsgSelection();
@@ -2694,7 +2694,7 @@ function announceCclogApplied(updated) {
   // （2026-12-02、Mikoto要望）。案内と同じ位置に出る通知は重なるので、案内の文言に含める。
   if (simpleToastTimer) clearTimeout(simpleToastTimer);
   el.simpleToast.hidden = true;
-  showBackupPromptToast(`CClogでの編集を反映しました：${names}。`);
+  showBackupPromptToast(`Logでの編集を反映しました：${names}。`);
 }
 
 /* 反映先を選ぶ画面（2026-12-03追加）
@@ -2732,8 +2732,8 @@ function showNextCclogChoice() {
 
   el.cclogAssignDesc.textContent =
     candidates.length > 1
-      ? `CClogで一時保存した「${fileName}」に名前が近いセッションが複数あります。どのセッションに反映しますか？`
-      : `CClogで一時保存した「${fileName}」と同じ名前のセッションが見つかりませんでした。どのセッションに反映しますか？`;
+      ? `Logで一時保存した「${fileName}」に名前が近いセッションが複数あります。どのセッションに反映しますか？`
+      : `Logで一時保存した「${fileName}」と同じ名前のセッションが見つかりませんでした。どのセッションに反映しますか？`;
 
   el.cclogAssignSelect.innerHTML = "";
   const addOptions = (list, label) => {
@@ -2772,7 +2772,7 @@ el.btnCclogAssignConfirm.addEventListener("click", async () => {
       await dbPutAllSessions([s]);
       announceCclogApplied([s]);
     } catch (e) {
-      showSimpleToast("CClogでの編集を保存中にエラーが発生しました。");
+      showSimpleToast("Logでの編集を保存中にエラーが発生しました。");
     }
   } else if (s) {
     showSimpleToast("選んだセッションには、この編集と同じか、より新しい編集がすでに反映されています。", 4000);
@@ -2867,7 +2867,7 @@ async function applyCclogSaves() {
       try {
         await dbPutAllSessions(updated);
       } catch (e) {
-        showSimpleToast("CClogでの編集を保存中にエラーが発生しました。");
+        showSimpleToast("Logでの編集を保存中にエラーが発生しました。");
         return;
       }
       announceCclogApplied(updated);
