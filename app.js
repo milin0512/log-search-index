@@ -2590,13 +2590,22 @@ el.btnOpenInCclog.addEventListener("click", () => {
   clearMsgSelection();
 });
 
-// 発言を選ばずにCClogを開く（2026-12-03、Mikoto要望）。位置の引き継ぎはしないので ?from=index は付けない。
+// 発言を選ばずにCClogを開く（2026-12-03、Mikoto要望）。
 // iPhone・iPadのホーム画面アプリでは、アイコンから開いたアプリごとに保存領域が分かれる。
 // インデックスから開いたCClogはインデックスと保存領域を共有するため、ここから開けば自動反映が届く（Mikoto実機確認）。
+// 当初はクエリなしのURLで開いていたが、iPhoneのホーム画面アプリから開くと編集が反映されなかった
+// （同じ閲覧画面で開いているのに、?from=index 付きの「この発言をCClogで開く」では反映される。2026-12-03 Mikoto実機確認）。
+// CClogのアイコンと同じURLだと別扱いになる可能性（推測）があるため、動作実績のある開き方にそろえる。
+// 引き継ぐ位置はないので、古い引き継ぎ情報を消してから開く（CClogは情報がなければ何もしない）。
 el.btnOpenCclog = document.getElementById("btn-open-cclog");
 el.standaloneCclogNote = document.getElementById("standalone-cclog-note");
 el.btnOpenCclog.addEventListener("click", () => {
-  window.open(CCLOG_URL, "_blank");
+  try {
+    localStorage.removeItem(HANDOFF_KEY);
+  } catch (e) {
+    // 消せなくても、CClog側は24時間より古い情報を使わない
+  }
+  window.open(`${CCLOG_URL}?from=index`, "_blank");
 });
 
 // ホーム画面のアイコンから開いているか（iOSのnavigator.standalone、または表示モード）
@@ -2674,11 +2683,17 @@ async function applyCclogSaves() {
     if (records.length === 0) return;
 
     const updated = [];
+    // 元のファイル名が同じセッションが1つもなかった編集（ファイル名の食い違いに気づけるよう知らせる。2026-12-03）
+    const unmatchedNames = [];
     records.forEach((rec) => {
       if (!rec || typeof rec.key !== "string" || !Array.isArray(rec.messages)) return;
       const savedAt = toText(rec.savedAt);
       const messages = normalizeMessages(messagesFromCclog(rec.messages));
       if (messages.length === 0) return;
+      if (!allSessions().some((s) => sessionMatchesFileKey(s, rec.key))) {
+        unmatchedNames.push(toText(rec.sourceFileName) || rec.key);
+        return;
+      }
       allSessions().forEach((s) => {
         if (!sessionMatchesFileKey(s, rec.key)) return;
         if (s.format === "cclog" && toText(s.cclogSavedAt) >= savedAt) return; // 反映済み、またはより新しい版がある
@@ -2690,6 +2705,10 @@ async function applyCclogSaves() {
       });
     });
 
+    const unmatchedNote =
+      unmatchedNames.length > 0
+        ? `CClogで一時保存した「${unmatchedNames.join("」「")}」は、同じファイル名のセッションが見つからなかったため反映されませんでした。一時保存したファイルを「ファイルを選ぶ」で読み込み、差し替え先を選んでください。`
+        : "";
     if (updated.length > 0) {
       try {
         await dbPutAllSessions(updated);
@@ -2703,7 +2722,9 @@ async function applyCclogSaves() {
       // （2026-12-02、Mikoto要望）。案内と同じ位置に出る通知は重なるので、案内の文言に含める。
       if (simpleToastTimer) clearTimeout(simpleToastTimer);
       el.simpleToast.hidden = true;
-      showBackupPromptToast(`CClogでの編集を反映しました：${names}。`);
+      showBackupPromptToast(`CClogでの編集を反映しました：${names}。${unmatchedNote}`);
+    } else if (unmatchedNote) {
+      showSimpleToast(unmatchedNote, 10000);
     }
     // 反映したもの・対応するセッションがないものは片付ける（あとからファイルを読み込めば反映される）
     try {
@@ -2749,6 +2770,20 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") applyCclogSaves();
 });
 window.addEventListener("focus", () => applyCclogSaves());
+window.addEventListener("pageshow", () => applyCclogSaves());
+// iPhoneのホーム画面アプリでは、中に開いた閲覧画面（CClog）を閉じても、タブ切り替えの通知や
+// CClogからの通知が届かない可能性がある（推測）。画面に触れたときにも確認する（3秒に1回まで）。
+let lastCclogCheckByTouch = 0;
+document.addEventListener(
+  "pointerdown",
+  () => {
+    const now = Date.now();
+    if (now - lastCclogCheckByTouch < 3000) return;
+    lastCclogCheckByTouch = now;
+    applyCclogSaves();
+  },
+  { passive: true }
+);
 if (typeof BroadcastChannel === "function") {
   try {
     new BroadcastChannel(BRIDGE_CHANNEL).addEventListener("message", () => applyCclogSaves());
