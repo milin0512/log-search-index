@@ -7,7 +7,7 @@
 <title>Texo.idx</title>
 <link rel="icon" href="I.png" />
 <link rel="apple-touch-icon" href="I.png" />
-<link rel="stylesheet" href="style.css?v=16" />
+<link rel="stylesheet" href="style.css?v=17" />
 </head>
 <body>
 
@@ -31,43 +31,52 @@
 
     <button type="button" class="btn btn--primary btn--block" id="btn-goto-list">セッション一覧に戻る</button>
 
-    <div class="sidebar__section">
-      <h3 class="sidebar__section-title">セクション</h3>
+    <details class="sidebar__section">
+      <summary class="sidebar__section-title"><span class="sidebar__section-name">セクション</span><button type="button" class="sidebar__help-btn" aria-label="説明を表示">?</button></summary>
+      <div class="sidebar__section-body">
       <p class="section-current">表示中：<strong id="current-section-name"></strong></p>
       <button type="button" class="btn btn--primary btn--block" id="btn-new-section">新しいセクションを作る</button>
       <h4 class="section-history__title">セクション履歴（編集が新しい順）</h4>
       <div class="section-history" id="section-history"></div>
-      <p class="sidebar__section-desc">セクションごとにセッション一覧・検索の対象が分かれます。キャラクターの統合・KP・PLの設定は全セクション共通です。</p>
-    </div>
+      <p class="sidebar__section-desc sidebar__help">セクションごとにセッション一覧・検索の対象が分かれます。キャラクターの統合・KP・PLの設定は全セクション共通です。</p>
+      </div>
+    </details>
 
-    <div class="sidebar__section">
-      <h3 class="sidebar__section-title">ログの読み込み</h3>
-      <p class="sidebar__section-desc">ココフォリアの書き出しHTML（新形式・旧形式）、Logの一時保存ファイル、またはLogのプレビュー用HTMLを読み込みます。取り込み済みと同じファイル名のログは、内容が変わっていれば自動で最新版に差し替えます。Logの一時保存ファイルは、元の生ログと同じログとして扱います。</p>
+    <details class="sidebar__section">
+      <summary class="sidebar__section-title"><span class="sidebar__section-name">ログの読み込み</span><button type="button" class="sidebar__help-btn" aria-label="説明を表示">?</button></summary>
+      <div class="sidebar__section-body">
+      <p class="sidebar__section-desc sidebar__help">ココフォリアの書き出しHTML（新形式・旧形式）、Logの一時保存ファイル、またはLogのプレビュー用HTMLを読み込みます。取り込み済みと同じファイル名のログは、内容が変わっていれば自動で最新版に差し替えます。Logの一時保存ファイルは、元の生ログと同じログとして扱います。</p>
       <div id="folder-picker-area">
         <label class="btn btn--primary btn--block" for="folder-input">フォルダを選ぶ</label>
         <input type="file" id="folder-input" webkitdirectory multiple hidden />
-        <p class="sidebar__section-desc">Googleドライブ（PCの同期フォルダ）のログフォルダを丸ごと読み込めます。</p>
+        <p class="sidebar__section-desc sidebar__help">Googleドライブ（PCの同期フォルダ）のログフォルダを丸ごと読み込めます。</p>
       </div>
       <label class="btn btn--primary btn--block" for="file-input">ファイルを選ぶ（複数可）</label>
       <input type="file" id="file-input" accept=".html,text/html" multiple hidden />
       <p class="load-status" id="load-status"></p>
-    </div>
+      </div>
+    </details>
 
-    <div class="sidebar__section">
-      <h3 class="sidebar__section-title">Logで編集する</h3>
+    <details class="sidebar__section">
+      <summary class="sidebar__section-title"><span class="sidebar__section-name">Logで編集する</span><button type="button" class="sidebar__help-btn" aria-label="説明を表示">?</button></summary>
+      <div class="sidebar__section-body">
       <button type="button" class="btn btn--secondary btn--block" id="btn-open-cclog">Logを開く</button>
-      <p class="sidebar__section-desc">Logを新しい画面で開きます。Logで一時保存すると、元のファイル名が同じセッションに編集が自動で反映されます。特定の発言から開くときは、セッションの発言をタップして「この発言をLogで開く」を使います。</p>
-      <p class="sidebar__section-desc sidebar__note" id="standalone-cclog-note" hidden>ホーム画面のアイコンから開いているため、Logも<strong>このボタンか「この発言をLogで開く」から開いてください</strong>。LogをLogのアイコンから開いて編集した内容は、自動では反映されません（iPhone・iPadでは、アイコンから開いたアプリごとに保存領域が分かれるため）。その場合は、Logで一時保存したファイルを「ファイルを選ぶ」で読み込めば反映されます。</p>
-    </div>
+      <p class="sidebar__section-desc sidebar__help">Logを新しい画面で開きます。Logで一時保存すると、元のファイル名が同じセッションに編集が自動で反映されます。特定の発言から開くときは、セッションの発言をタップして「この発言をLogで開く」を使います。</p>
+      <p class="sidebar__section-desc sidebar__note sidebar__help" id="standalone-cclog-note" hidden>ホーム画面のアイコンから開いているため、Logも<strong>このボタンか「この発言をLogで開く」から開いてください</strong>。LogをLogのアイコンから開いて編集した内容は、自動では反映されません（iPhone・iPadでは、アイコンから開いたアプリごとに保存領域が分かれるため）。その場合は、Logで一時保存したファイルを「ファイルを選ぶ」で読み込めば反映されます。</p>
+      </div>
+    </details>
 
-    <div class="sidebar__section" id="sidebar-reorder-section">
-      <h3 class="sidebar__section-title">並べ替え</h3>
+    <details class="sidebar__section" id="sidebar-reorder-section">
+      <summary class="sidebar__section-title"><span class="sidebar__section-name">並べ替え</span><button type="button" class="sidebar__help-btn" aria-label="説明を表示">?</button></summary>
+      <div class="sidebar__section-body">
       <button type="button" class="btn btn--secondary btn--block" id="btn-toggle-reorder">並び替えモードに切り替える</button>
-      <p class="sidebar__section-desc">一覧画面でセッションをドラッグして順番を変更できます（誤タップ防止のため、このモード中のみ有効です）。終了するときは画面最下部の「並び替えモードを終了する」を押します。</p>
-    </div>
+      <p class="sidebar__section-desc sidebar__help">一覧画面でセッションをドラッグして順番を変更できます（誤タップ防止のため、このモード中のみ有効です）。終了するときは画面最下部の「並び替えモードを終了する」を押します。</p>
+      </div>
+    </details>
 
-    <div class="sidebar__section">
-      <h3 class="sidebar__section-title">検索・絞り込み</h3>
+    <details class="sidebar__section">
+      <summary class="sidebar__section-title"><span class="sidebar__section-name">検索・絞り込み</span><span class="sidebar__filter-chip" id="sidebar-filter-chip" hidden>絞り込み中</span></summary>
+      <div class="sidebar__section-body">
       <label class="field filter-field">
         <span class="field__label">キーワード検索</span>
         <div class="search-input-row">
@@ -83,15 +92,18 @@
       <button type="button" class="btn btn--primary btn--block" id="btn-apply-filter">検索・絞り込みを実行</button>
       <button type="button" class="btn btn--secondary btn--block" id="btn-clear-filter">検索条件と結果をクリア</button>
       <p class="sidebar__section-desc" id="filter-summary">絞り込みなし</p>
-    </div>
+      </div>
+    </details>
 
-    <div class="sidebar__section">
-      <h3 class="sidebar__section-title">バックアップ</h3>
+    <details class="sidebar__section">
+      <summary class="sidebar__section-title"><span class="sidebar__section-name">バックアップ</span><button type="button" class="sidebar__help-btn" aria-label="説明を表示">?</button></summary>
+      <div class="sidebar__section-body">
       <button type="button" class="btn btn--secondary btn--block" id="btn-backup-export">インデックス全体を書き出す</button>
       <label class="btn btn--secondary btn--block" for="backup-file-input">バックアップファイルを読み込む</label>
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
-      <p class="sidebar__section-desc">書き出しは全セクションをまとめて保存します。読み込み時に「復元（全置換・セクション構成ごと）」または「統合（マージ・表示中のセクションへ）」を選べます。</p>
-    </div>
+      <p class="sidebar__section-desc sidebar__help">書き出しは全セクションをまとめて保存します。読み込み時に「復元（全置換・セクション構成ごと）」または「統合（マージ・表示中のセクションへ）」を選べます。</p>
+      </div>
+    </details>
 
     <div class="sidebar__section">
       <a class="btn btn--secondary btn--block" href="manual.html" target="_blank" rel="noopener">📖 取扱説明書を開く</a>
@@ -269,6 +281,6 @@
   </div>
 </div>
 
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

@@ -537,6 +537,7 @@ const state = {
 const el = {
   btnSidebarOpen: document.getElementById("btn-sidebar-open"),
   sidebarFilterDot: document.getElementById("sidebar-filter-dot"),
+  sidebarFilterChip: document.getElementById("sidebar-filter-chip"),
   sidebar: document.getElementById("sidebar"),
   sidebarBackdrop: document.getElementById("sidebar-backdrop"),
   btnSidebarClose: document.getElementById("btn-sidebar-close"),
@@ -668,7 +669,35 @@ function showSimpleToast(text, ms = 2500) {
  * サイドバー
  * ========================================================== */
 
+// 欄の開閉と「?」での説明文の開閉（2026-12-04、Mikoto要望）。
+// メニューを開くたびに、すべての欄と説明文を閉じた状態から始める
+function collapseSidebarSections() {
+  el.sidebar.querySelectorAll("details.sidebar__section").forEach((d) => {
+    d.open = false;
+    d.classList.remove("is-help-open");
+  });
+  el.sidebar.querySelectorAll(".sidebar__help-btn").forEach((btn) => {
+    btn.setAttribute("aria-label", "説明を表示");
+    btn.setAttribute("aria-pressed", "false");
+  });
+}
+el.sidebar.querySelectorAll(".sidebar__help-btn").forEach((btn) => {
+  btn.setAttribute("aria-pressed", "false");
+  btn.addEventListener("click", (e) => {
+    // summary の中のボタンなので、欄そのものの開閉は起こさない
+    e.preventDefault();
+    e.stopPropagation();
+    const details = btn.closest("details");
+    const on = !details.classList.contains("is-help-open");
+    details.classList.toggle("is-help-open", on);
+    details.open = true;
+    btn.setAttribute("aria-label", on ? "説明を隠す" : "説明を表示");
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+});
+
 function openSidebar() {
+  collapseSidebarSections();
   el.sidebar.classList.add("is-open");
   el.sidebarBackdrop.hidden = false;
 }
@@ -1139,6 +1168,7 @@ function updateFilterSummary() {
 function updateFilterBadge() {
   const active = state.filter.keyword.trim() !== "" || state.filter.characters.size > 0;
   el.sidebarFilterDot.hidden = !active;
+  el.sidebarFilterChip.hidden = !active;
 }
 
 function clearFilterState() {
